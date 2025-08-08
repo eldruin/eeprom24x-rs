@@ -1,28 +1,7 @@
-use crate::{addr_size, page_size, private, unique_serial, Eeprom24x, Error, SlaveAddr};
+use crate::internal::{build_payload_with_address, validate_page_write};
+use crate::{addr_size, page_size, unique_serial, Eeprom24x, Error, MultiSizeAddr, SlaveAddr};
 use core::marker::PhantomData;
 use embedded_hal::i2c::I2c;
-pub trait MultiSizeAddr: private::Sealed {
-    const ADDRESS_BYTES: usize;
-
-    fn fill_address(address: u32, payload: &mut [u8]);
-}
-
-impl MultiSizeAddr for addr_size::OneByte {
-    const ADDRESS_BYTES: usize = 1;
-
-    fn fill_address(address: u32, payload: &mut [u8]) {
-        payload[0] = address as u8;
-    }
-}
-
-impl MultiSizeAddr for addr_size::TwoBytes {
-    const ADDRESS_BYTES: usize = 2;
-
-    fn fill_address(address: u32, payload: &mut [u8]) {
-        payload[0] = (address >> 8) as u8;
-        payload[1] = address as u8;
-    }
-}
 
 /// Common methods
 impl<I2C, PS, AS, SN> Eeprom24x<I2C, PS, AS, SN> {
@@ -204,33 +183,20 @@ macro_rules! impl_for_page_size {
             /// During this time all inputs are disabled and the EEPROM will not
             /// respond until the write is complete.
             pub fn write_page(&mut self, address: u32, data: &[u8]) -> Result<(), Error<E>> {
-                if data.len() == 0 {
+                validate_page_write::<E>(address, data.len(), $page_size)?;
+                if data.is_empty() {
                     return Ok(());
                 }
-
-                // check this before to ensure that data.len() fits into u32
-                // ($page_size always fits as its maximum value is 256).
-                if data.len() > $page_size {
-                    // This would actually be supported by the EEPROM but
-                    // the data in the page would be overwritten
-                    return Err(Error::TooMuchData);
-                }
-
-                let page_boundary = address | ($page_size as u32 - 1);
-                if address + data.len() as u32 > page_boundary + 1 {
-                    // This would actually be supported by the EEPROM but
-                    // the data in the page would be overwritten
-                    return Err(Error::TooMuchData);
-                }
-
                 let devaddr = self.get_device_address(address)?;
-                let mut payload: [u8; $addr_bytes + $page_size] = [0; $addr_bytes + $page_size];
-                AS::fill_address(address, &mut payload);
-                // only available since Rust 1.31: #[allow(clippy::range_plus_one)]
-                payload[$addr_bytes..$addr_bytes + data.len()].copy_from_slice(&data);
-                // only available since Rust 1.31: #[allow(clippy::range_plus_one)]
+                const TOTAL: usize = $addr_bytes + $page_size;
+                let (payload, tx_len) = build_payload_with_address::<TOTAL>(
+                    address,
+                    $addr_bytes,
+                    data,
+                    |a, out| AS::fill_address(a, out),
+                );
                 self.i2c
-                    .write(devaddr, &payload[..$addr_bytes + data.len()])
+                    .write(devaddr, &payload[..tx_len])
                     .map_err(Error::I2C)
             }
         }
@@ -310,6 +276,7 @@ impl_for_page_size!(
     ["24x02E48", "24AA02E48", 8, No, new_24x02e48],
     ["24x02E64", "24AA02E64", 8, No, new_24x02e64]
 );
+
 impl_for_page_size!(
     OneByte,
     1,
@@ -326,6 +293,7 @@ impl_for_page_size!(
     ["M24C01", "M24C01", 7, No, new_m24x01],
     ["M24C02", "M24C02", 8, No, new_m24x02]
 );
+
 impl_for_page_size!(
     TwoBytes,
     2,
@@ -336,6 +304,7 @@ impl_for_page_size!(
     ["24CSx32", "AT24CS32", 12, Yes, new_24csx32],
     ["24CSx64", "AT24CS64", 13, Yes, new_24csx64]
 );
+
 impl_for_page_size!(
     TwoBytes,
     2,
@@ -344,6 +313,7 @@ impl_for_page_size!(
     ["24x128", "AT24C128", 14, No, new_24x128],
     ["24x256", "AT24C256", 15, No, new_24x256]
 );
+
 impl_for_page_size!(
     TwoBytes,
     2,
@@ -351,6 +321,7 @@ impl_for_page_size!(
     128,
     ["24x512", "AT24C512", 16, No, new_24x512]
 );
+
 impl_for_page_size!(
     TwoBytes,
     2,

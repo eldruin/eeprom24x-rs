@@ -1,6 +1,6 @@
 [package]
 name = "eeprom24x"
-version = "0.7.2"
+version = "0.8.0"
 authors = ["Diego Barrios Romero <eldruin@gmail.com>"]
 repository = "https://github.com/eldruin/eeprom24x-rs"
 license = "MIT OR Apache-2.0"
@@ -21,16 +21,27 @@ include = [
 edition = "2021"
 
 [features]
-defmt-03 = ["dep:defmt", "embedded-hal/defmt-03"]
+default = ["blocking"]
+blocking = ["embedded-hal"]
+async = ["embedded-hal-async"]
+defmt-03 = [
+    "dep:defmt",
+    "embedded-hal?/defmt-03",
+    "embedded-hal-async?/defmt-03",
+]
 
 [dependencies]
-embedded-hal = "1"
+embedded-hal = { version = "1", optional = true }
+embedded-hal-async = { version = "1", optional = true }
 embedded-storage = "0.3.1"
-defmt = { version = "0.3.6", optional = true }
+defmt = { version = "1.0.1", optional = true }
 
 [dev-dependencies]
+embedded-hal-mock = { version = "0.11.1", features = ["eh1"] }
+tokio = { version = "1.47.1", features = ["macros", "rt-multi-thread", "time"] }
+
+[target.'cfg(unix)'.dev-dependencies]
 linux-embedded-hal = "0.4"
-embedded-hal-mock = { version = "0.10", features = ["eh1"] }
 
 [profile.release]
 lto = true
