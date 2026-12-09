@@ -1,6 +1,10 @@
 use crate::{addr_size, page_size, private, unique_serial, Eeprom24x, Error, SlaveAddr};
 use core::marker::PhantomData;
+#[cfg(not(feature = "async"))]
 use embedded_hal::i2c::I2c;
+#[cfg(feature = "async")]
+use embedded_hal_async::i2c::I2c as AsyncI2c;
+
 pub trait MultiSizeAddr: private::Sealed {
     const ADDRESS_BYTES: usize;
 
@@ -50,9 +54,17 @@ where
 }
 
 /// Common methods
+#[maybe_async_cfg::maybe(
+    sync(
+        cfg(not(feature = "async")),
+        self = "Eeprom24x",
+        idents(AsyncI2c(sync = "I2c"))
+    ),
+    async(feature = "async", keep_self)
+)]
 impl<I2C, E, PS, AS, SN> Eeprom24x<I2C, PS, AS, SN>
 where
-    I2C: I2c<Error = E>,
+    I2C: AsyncI2c<Error = E>,
     AS: MultiSizeAddr,
 {
     /// Write a single byte in an address.
@@ -61,61 +73,81 @@ where
     /// to the nonvolatile memory.
     /// During this time all inputs are disabled and the EEPROM will not
     /// respond until the write is complete.
-    pub fn write_byte(&mut self, address: u32, data: u8) -> Result<(), Error<E>> {
+    pub async fn write_byte(&mut self, address: u32, data: u8) -> Result<(), Error<E>> {
         let devaddr = self.get_device_address(address)?;
         let mut payload = [0; 3];
         AS::fill_address(address, &mut payload);
         payload[AS::ADDRESS_BYTES] = data;
         self.i2c
             .write(devaddr, &payload[..=AS::ADDRESS_BYTES])
+            .await
             .map_err(Error::I2C)
     }
 
     /// Read a single byte from an address.
-    pub fn read_byte(&mut self, address: u32) -> Result<u8, Error<E>> {
+    pub async fn read_byte(&mut self, address: u32) -> Result<u8, Error<E>> {
         let devaddr = self.get_device_address(address)?;
         let mut memaddr = [0; 2];
         AS::fill_address(address, &mut memaddr);
         let mut data = [0; 1];
         self.i2c
             .write_read(devaddr, &memaddr[..AS::ADDRESS_BYTES], &mut data)
+            .await
             .map_err(Error::I2C)
             .and(Ok(data[0]))
     }
 
     /// Read starting in an address as many bytes as necessary to fill the data array provided.
-    pub fn read_data(&mut self, address: u32, data: &mut [u8]) -> Result<(), Error<E>> {
+    pub async fn read_data(&mut self, address: u32, data: &mut [u8]) -> Result<(), Error<E>> {
         let devaddr = self.get_device_address(address)?;
         let mut memaddr = [0; 2];
         AS::fill_address(address, &mut memaddr);
         self.i2c
             .write_read(devaddr, &memaddr[..AS::ADDRESS_BYTES], data)
+            .await
             .map_err(Error::I2C)
     }
 }
 
 /// Specialization for platforms which implement `embedded_hal::blocking::i2c::Read`
+#[maybe_async_cfg::maybe(
+    sync(
+        cfg(not(feature = "async")),
+        self = "Eeprom24x",
+        idents(AsyncI2c(sync = "I2c"))
+    ),
+    async(feature = "async", keep_self)
+)]
 impl<I2C, E, PS, AS, SN> Eeprom24x<I2C, PS, AS, SN>
 where
-    I2C: I2c<Error = E>,
+    I2C: AsyncI2c<Error = E>,
 {
     /// Read the contents of the last address accessed during the last read
     /// or write operation, _incremented by one_.
     ///
     /// Note: This may not be available on your platform.
-    pub fn read_current_address(&mut self) -> Result<u8, Error<E>> {
+    pub async fn read_current_address(&mut self) -> Result<u8, Error<E>> {
         let mut data = [0];
         self.i2c
             .read(self.address.addr(), &mut data)
+            .await
             .map_err(Error::I2C)
             .and(Ok(data[0]))
     }
 }
 
 /// Specialization for devices without page access (e.g. 24C00)
+#[maybe_async_cfg::maybe(
+    sync(
+        cfg(not(feature = "async")),
+        self = "Eeprom24x",
+        idents(AsyncI2c(sync = "I2c"))
+    ),
+    async(feature = "async", keep_self)
+)]
 impl<I2C, E> Eeprom24x<I2C, page_size::No, addr_size::OneByte, unique_serial::No>
 where
-    I2C: I2c<Error = E>,
+    I2C: AsyncI2c<Error = E>,
 {
     /// Create a new instance of a 24x00 device (e.g. 24C00)
     pub fn new_24x00(i2c: I2C, address: SlaveAddr) -> Self {
@@ -162,19 +194,24 @@ macro_rules! impl_for_page_size {
         $( [ $dev:expr, $part:expr, $address_bits:expr, $SN:ident, $create:ident ] ),* ] ) => {
 
             $(
+            #[maybe_async_cfg::maybe(
+                sync(
+                    cfg(not(feature = "async")),
+                    self = "Eeprom24x",
+                    idents(AsyncI2c(sync = "I2c"))
+                ),
+                async(feature = "async", keep_self)
+            )]
             impl<I2C, E> Eeprom24x<I2C, page_size::$PS, addr_size::$AS, unique_serial::$SN>
             where
-                I2C: I2c<Error = E>
+                I2C: AsyncI2c<Error = E>
             {
                 impl_create!($dev, $part, $address_bits, $create);
             }
             )*
 
             #[doc = $doc_impl]
-            impl<I2C, E, SN> Eeprom24x<I2C, page_size::$PS, addr_size::$AS, SN>
-            where
-                I2C: I2c<Error = E>
-            {
+            impl<I2C, SN> Eeprom24x<I2C, page_size::$PS, addr_size::$AS, SN> {
             #[doc = $doc_new]
             fn new(i2c: I2C, address: SlaveAddr, address_bits: u8) -> Self {
                 Eeprom24x {
@@ -188,9 +225,17 @@ macro_rules! impl_for_page_size {
             }
         }
 
+        #[maybe_async_cfg::maybe(
+            sync(
+                cfg(not(feature = "async")),
+                self = "Eeprom24x",
+                idents(AsyncI2c(sync = "I2c"))
+            ),
+            async(feature = "async", keep_self)
+        )]
         impl<I2C, E, AS, SN> Eeprom24x<I2C, page_size::$PS, AS, SN>
         where
-            I2C: I2c<Error = E>,
+            I2C: AsyncI2c<Error = E>,
             AS: MultiSizeAddr,
         {
             /// Write up to a page starting in an address.
@@ -203,7 +248,7 @@ macro_rules! impl_for_page_size {
             /// to the nonvolatile memory.
             /// During this time all inputs are disabled and the EEPROM will not
             /// respond until the write is complete.
-            pub fn write_page(&mut self, address: u32, data: &[u8]) -> Result<(), Error<E>> {
+            pub async fn write_page(&mut self, address: u32, data: &[u8]) -> Result<(), Error<E>> {
                 if data.len() == 0 {
                     return Ok(());
                 }
@@ -231,17 +276,26 @@ macro_rules! impl_for_page_size {
                 // only available since Rust 1.31: #[allow(clippy::range_plus_one)]
                 self.i2c
                     .write(devaddr, &payload[..$addr_bytes + data.len()])
+                    .await
                     .map_err(Error::I2C)
             }
         }
 
+        #[maybe_async_cfg::maybe(
+            sync(
+                cfg(not(feature = "async")),
+                self = "Eeprom24x",
+                idents(AsyncI2c(sync = "I2c"))
+            ),
+            async(feature = "async", keep_self)
+        )]
         impl<I2C, E, AS, SN> PageWrite<E> for Eeprom24x<I2C, page_size::$PS, AS, SN>
         where
-            I2C: I2c<Error = E>,
+            I2C: AsyncI2c<Error = E>,
             AS: MultiSizeAddr,
         {
-            fn page_write(&mut self, address: u32, data: &[u8]) -> Result<(), Error<E>> {
-                self.write_page(address, data)
+            async fn page_write(&mut self, address: u32, data: &[u8]) -> Result<(), Error<E>> {
+                self.write_page(address, data).await
             }
 
             fn page_size(&self) -> usize {
@@ -249,36 +303,44 @@ macro_rules! impl_for_page_size {
             }
         }
 
+        #[maybe_async_cfg::maybe(
+            sync(
+                cfg(not(feature = "async")),
+                self = "Eeprom24x",
+                idents(AsyncI2c(sync = "I2c"))
+            ),
+            async(feature = "async", keep_self)
+        )]
         impl<I2C, E, AS, SN> crate::Eeprom24xTrait for Eeprom24x<I2C, page_size::$PS, AS, SN>
         where
-            I2C: I2c<Error = E>,
+            I2C: AsyncI2c<Error = E>,
             AS: MultiSizeAddr
             {
                 type Error = E;
 
-                fn write_byte(&mut self, address: u32, data: u8) -> Result<(), Error<Self::Error>>
+                async fn write_byte(&mut self, address: u32, data: u8) -> Result<(), Error<Self::Error>>
                 {
-                    self.write_byte(address, data)
+                    self.write_byte(address, data).await
                 }
 
-                fn read_byte(&mut self, address: u32) -> Result<u8, Error<Self::Error>>
+                async fn read_byte(&mut self, address: u32) -> Result<u8, Error<Self::Error>>
                 {
-                    self.read_byte(address)
+                    self.read_byte(address).await
                 }
 
-                fn read_data(&mut self, address: u32, data: &mut [u8]) -> Result<(), Error<Self::Error>>
+                async fn read_data(&mut self, address: u32, data: &mut [u8]) -> Result<(), Error<Self::Error>>
                 {
-                    self.read_data(address, data)
+                    self.read_data(address, data).await
                 }
 
-                fn read_current_address(&mut self) -> Result<u8, Error<Self::Error>>
+                async fn read_current_address(&mut self) -> Result<u8, Error<Self::Error>>
                 {
-                    self.read_current_address()
+                    self.read_current_address().await
                 }
 
-                fn write_page(&mut self, address: u32, data: &[u8]) -> Result<(), Error<Self::Error>>
+                async fn write_page(&mut self, address: u32, data: &[u8]) -> Result<(), Error<Self::Error>>
                 {
-                    self.write_page(address, &data)
+                    self.write_page(address, &data).await
                 }
 
                 fn page_size(&self) -> usize
@@ -293,8 +355,13 @@ macro_rules! impl_for_page_size {
 /// information about the page size
 ///
 /// TODO: Replace this with `Eeprom24xTrait` once migrated to embedded-hal 1.0
+#[maybe_async_cfg::maybe(
+    sync(cfg(not(feature = "async")), self = "PageWrite"),
+    async(feature = "async", keep_self)
+)]
+#[allow(async_fn_in_trait)]
 pub trait PageWrite<E> {
-    fn page_write(&mut self, address: u32, data: &[u8]) -> Result<(), Error<E>>;
+    async fn page_write(&mut self, address: u32, data: &[u8]) -> Result<(), Error<E>>;
     fn page_size(&self) -> usize;
 }
 

@@ -13,8 +13,11 @@ fn assert_invalid_address<T, E>(result: Result<T, Error<E>>) {
         _ => panic!("Error::InvalidAddr not returned."),
     }
 }
-#[test]
-fn check_addr_assert_matches() {
+#[maybe_async_cfg::maybe(
+    sync(cfg(not(feature = "async")), test),
+    async(feature = "async", tokio::test)
+)]
+async fn check_addr_assert_matches() {
     assert_invalid_address::<(), ()>(Err(Error::InvalidAddr));
 }
 
@@ -26,10 +29,13 @@ fn check_addr_assert_fails() {
 
 macro_rules! cannot_write_invalid_addr_1byte_addr {
     ($name:ident, $create:ident) => {
-        #[test]
-        fn $name() {
+        #[maybe_async_cfg::maybe(
+            sync(cfg(not(feature = "async")), test),
+            async(feature = "async", tokio::test)
+        )]
+        async fn $name() {
             let mut eeprom = $create(&[]);
-            assert_invalid_address(eeprom.write_byte(0xFFF, 0xAB));
+            assert_invalid_address(eeprom.write_byte(0xFFF, 0xAB).await);
             destroy(eeprom);
         }
     };
@@ -38,26 +44,35 @@ for_all_ics_with_1b_addr!(cannot_write_invalid_addr_1byte_addr);
 
 macro_rules! cannot_write_invalid_addr_2byte_addr {
     ($name:ident, $create:ident) => {
-        #[test]
-        fn $name() {
+        #[maybe_async_cfg::maybe(
+            sync(cfg(not(feature = "async")), test),
+            async(feature = "async", tokio::test)
+        )]
+        async fn $name() {
             let mut eeprom = $create(&[]);
-            assert_invalid_address(eeprom.write_byte(0xFFFFF, 0xAB));
+            assert_invalid_address(eeprom.write_byte(0xFFFFF, 0xAB).await);
             destroy(eeprom);
         }
     };
 }
 for_all_ics_with_2b_addr!(cannot_write_invalid_addr_2byte_addr);
 
-#[test]
-fn cannot_write_to_position_over_capacity_1byte() {
+#[maybe_async_cfg::maybe(
+    sync(cfg(not(feature = "async")), test),
+    async(feature = "async", tokio::test)
+)]
+async fn cannot_write_to_position_over_capacity_1byte() {
     let mut eeprom = new_24x01(&[]);
-    assert_invalid_address(eeprom.write_byte(0xFF, 0xAB));
+    assert_invalid_address(eeprom.write_byte(0xFF, 0xAB).await);
     destroy(eeprom);
 }
 
-#[test]
-fn cannot_write_to_position_over_capacity_2bytes() {
+#[maybe_async_cfg::maybe(
+    sync(cfg(not(feature = "async")), test),
+    async(feature = "async", tokio::test)
+)]
+async fn cannot_write_to_position_over_capacity_2bytes() {
     let mut eeprom = new_24x256(&[]);
-    assert_invalid_address(eeprom.write_byte(0xFFFF, 0xAB));
+    assert_invalid_address(eeprom.write_byte(0xFFFF, 0xAB).await);
     destroy(eeprom);
 }

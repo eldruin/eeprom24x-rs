@@ -1,7 +1,11 @@
+#[cfg(not(feature = "async"))]
 use eeprom24x::{Eeprom24x, SlaveAddr};
+#[cfg(not(feature = "async"))]
 use embedded_hal::delay::DelayNs;
+#[cfg(not(feature = "async"))]
 use linux_embedded_hal::{Delay, I2cdev};
 
+#[cfg(not(feature = "async"))]
 fn main() {
     let dev = I2cdev::new("/dev/i2c-1").unwrap();
     let address = SlaveAddr::default();
@@ -21,4 +25,9 @@ fn main() {
     );
 
     let _dev = eeprom.destroy(); // Get the I2C device back
+}
+
+#[cfg(feature = "async")]
+fn main() {
+    panic!("Feature `async` must NOT be enabled to run this example.");
 }

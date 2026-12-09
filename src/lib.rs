@@ -72,6 +72,18 @@
 //!
 //! ## Features
 //!
+//! ### async
+//!
+//! To use the device through `embedded-hal-async`, add the feature "`async`":
+//! every method talking to the device is then `async`, and [`Storage`] has the
+//! `read()`, `write()` and `capacity()` methods of the `embedded-storage` traits,
+//! the first two `async`.
+//!
+//! ```toml
+//! [dependencies]
+//! eeprom24x = { version = "0.7.2", features = ["async"] }
+//! ```
+//!
 //! ### defmt-03
 //!
 //! To enable [defmt](https://crates.io/crates/defmt) (version `0.3.x`) support, when specifying the dependency on `eeprom24x`, add the feature "`defmt-03`".
@@ -100,6 +112,8 @@
 //! the device:
 //!
 //! ```no_run
+//! # #[cfg(not(feature = "async"))]
+//! # {
 //! use linux_embedded_hal::I2cdev;
 //! use eeprom24x::{ Eeprom24x, SlaveAddr };
 //!
@@ -107,15 +121,17 @@
 //! let address = SlaveAddr::default();
 //! // using the AT24C256
 //! let mut eeprom = Eeprom24x::new_24x256(dev, address);
+//! # }
 //! ```
 //!
 //! ### Providing an alternative address
 //!
 //! ```no_run
+//! # #[cfg(not(feature = "async"))]
+//! # {
 //! use linux_embedded_hal::I2cdev;
 //! use eeprom24x::{ Eeprom24x, SlaveAddr };
 //!
-//! # fn main() {
 //! let dev = I2cdev::new("/dev/i2c-1").unwrap();
 //! let (a2, a1, a0) = (false, false, true);
 //! let address = SlaveAddr::Alternative(a2, a1, a0);
@@ -126,6 +142,8 @@
 //! ### Writing and reading a byte
 //!
 //! ```no_run
+//! # #[cfg(not(feature = "async"))]
+//! # {
 //! use linux_embedded_hal::I2cdev;
 //! use eeprom24x::{ Eeprom24x, SlaveAddr };
 //!
@@ -136,11 +154,14 @@
 //! eeprom.write_byte(address, data);
 //! // EEPROM enters internally-timed write cycle. Will not respond for some time.
 //! let retrieved_data = eeprom.read_byte(address);
+//! # }
 //! ```
 //!
 //! ### Writing a page
 //!
 //! ```no_run
+//! # #[cfg(not(feature = "async"))]
+//! # {
 //! use linux_embedded_hal::I2cdev;
 //! use eeprom24x::{ Eeprom24x, SlaveAddr };
 //!
@@ -150,11 +171,14 @@
 //! let data = [0xAB; 64];
 //! eeprom.write_page(address, &data);
 //! // EEPROM enters internally-timed write cycle. Will not respond for some time.
+//! # }
 //! ```
 //!
 //! ### Using embedded-storage traits
 //!
 //! ```no_run
+//! # #[cfg(not(feature = "async"))]
+//! # {
 //! use linux_embedded_hal::{I2cdev, Delay};
 //! use eeprom24x::{ Eeprom24x, SlaveAddr, Storage };
 //! use embedded_storage::{ReadStorage, Storage as _};
@@ -167,6 +191,7 @@
 //! let data = [0xAB; 256];
 //! storage.write(address, &data);
 //! // EEPROM writes four pages. This introduces a delay of at least 20 ms, 5 ms per page.
+//! # }
 //! ```
 
 #![deny(missing_docs, unsafe_code)]
@@ -283,6 +308,11 @@ pub struct Eeprom24x<I2C, PS, AS, SN> {
 }
 
 /// `Eeprom24x` type trait for use in generic code
+#[maybe_async_cfg::maybe(
+    sync(cfg(not(feature = "async")), self = "Eeprom24xTrait"),
+    async(feature = "async", keep_self)
+)]
+#[allow(async_fn_in_trait)]
 pub trait Eeprom24xTrait: private::Sealed {
     /// Inner implementation error.
     type Error;
@@ -293,19 +323,19 @@ pub trait Eeprom24xTrait: private::Sealed {
     /// to the nonvolatile memory.
     /// During this time all inputs are disabled and the EEPROM will not
     /// respond until the write is complete.
-    fn write_byte(&mut self, address: u32, data: u8) -> Result<(), Error<Self::Error>>;
+    async fn write_byte(&mut self, address: u32, data: u8) -> Result<(), Error<Self::Error>>;
 
     /// Read a single byte from an address.
-    fn read_byte(&mut self, address: u32) -> Result<u8, Error<Self::Error>>;
+    async fn read_byte(&mut self, address: u32) -> Result<u8, Error<Self::Error>>;
 
     /// Read starting in an address as many bytes as necessary to fill the data array provided.
-    fn read_data(&mut self, address: u32, data: &mut [u8]) -> Result<(), Error<Self::Error>>;
+    async fn read_data(&mut self, address: u32, data: &mut [u8]) -> Result<(), Error<Self::Error>>;
 
     /// Read the contents of the last address accessed during the last read
     /// or write operation, _incremented by one_.
     ///
     /// Note: This may not be available on your platform.
-    fn read_current_address(&mut self) -> Result<u8, Error<Self::Error>>;
+    async fn read_current_address(&mut self) -> Result<u8, Error<Self::Error>>;
 
     /// Write up to a page starting in an address.
     ///
@@ -317,7 +347,7 @@ pub trait Eeprom24xTrait: private::Sealed {
     /// to the nonvolatile memory.
     /// During this time all inputs are disabled and the EEPROM will not
     /// respond until the write is complete.
-    fn write_page(&mut self, address: u32, data: &[u8]) -> Result<(), Error<Self::Error>>;
+    async fn write_page(&mut self, address: u32, data: &[u8]) -> Result<(), Error<Self::Error>>;
 
     /// Return device page size
     fn page_size(&self) -> usize;
@@ -325,6 +355,7 @@ pub trait Eeprom24xTrait: private::Sealed {
 
 /// EEPROM24X extension which supports the `embedded-storage` traits but requires an
 /// `embedded_hal::delay::DelayNs` to handle the timeouts when writing over page boundaries
+/// (an `embedded_hal_async::delay::DelayNs` with the `async` feature)
 #[cfg_attr(feature = "defmt-03", derive(defmt::Format))]
 #[derive(Debug)]
 pub struct Storage<I2C, PS, AS, SN, D> {
