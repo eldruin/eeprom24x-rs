@@ -21,16 +21,21 @@ include = [
 edition = "2021"
 
 [features]
-defmt-03 = ["dep:defmt", "embedded-hal/defmt-03"]
+default = []
+async = ["dep:embedded-hal-async"]
+defmt-03 = ["dep:defmt", "embedded-hal/defmt-03", "embedded-hal-async?/defmt-03"]
 
 [dependencies]
 embedded-hal = "1"
+embedded-hal-async = { version = "1", optional = true }
+maybe-async-cfg = "0.2.5"
 embedded-storage = "0.3.1"
 defmt = { version = "0.3.6", optional = true }
 
 [dev-dependencies]
 linux-embedded-hal = "0.4"
-embedded-hal-mock = { version = "0.10", features = ["eh1"] }
+embedded-hal-mock = { version = "0.11.1", default-features = false, features = ["eh1", "embedded-hal-async"] }
+tokio = { version = "1.44.2", features = ["rt", "macros"] }
 
 [profile.release]
 lto = true

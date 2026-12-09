@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- Async support with the `async` feature, in addition to the default sync support.
+
+### Changed
+
+- Raised MSRV to 1.75.0.
+
 ## [0.7.2] - 2024-05-23
 
 ### Added

@@ -12,15 +12,18 @@ pub const DEV_SERIAL: [u8; 16] = [
 
 macro_rules! can_read_serial_number_1byte_addr {
     ($name:ident, $create:ident) => {
-        #[test]
-        fn $name() {
+        #[maybe_async_cfg::maybe(
+            sync(cfg(not(feature = "async")), test),
+            async(feature = "async", tokio::test)
+        )]
+        async fn $name() {
             let trans = [I2cTrans::write_read(
                 0b101_1000,
                 vec![0x80],
                 DEV_SERIAL.to_vec(),
             )];
             let mut eeprom = $create(&trans);
-            let serial_number = eeprom.read_unique_serial().unwrap();
+            let serial_number = eeprom.read_unique_serial().await.unwrap();
             assert_eq!(DEV_SERIAL, serial_number);
             destroy(eeprom);
         }
@@ -31,15 +34,18 @@ for_all_with_serial_with_1b_addr!(can_read_serial_number_1byte_addr);
 
 macro_rules! can_read_serial_number_2byte_addr {
     ($name:ident, $create:ident) => {
-        #[test]
-        fn $name() {
+        #[maybe_async_cfg::maybe(
+            sync(cfg(not(feature = "async")), test),
+            async(feature = "async", tokio::test)
+        )]
+        async fn $name() {
             let trans = [I2cTrans::write_read(
                 0b101_1000,
                 vec![0x8, 0x0],
                 DEV_SERIAL.to_vec(),
             )];
             let mut eeprom = $create(&trans);
-            let serial_number = eeprom.read_unique_serial().unwrap();
+            let serial_number = eeprom.read_unique_serial().await.unwrap();
             assert_eq!(DEV_SERIAL, serial_number);
             destroy(eeprom);
         }

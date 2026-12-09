@@ -2,7 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/eeprom24x.svg)](https://crates.io/crates/eeprom24x)
 [![Docs](https://docs.rs/eeprom24x/badge.svg)](https://docs.rs/eeprom24x)
-![Minimum Supported Rust Version](https://img.shields.io/badge/rustc-1.60+-blue.svg)
+![Minimum Supported Rust Version](https://img.shields.io/badge/rustc-1.75+-blue.svg)
 [![Build Status](https://github.com/eldruin/eeprom24x-rs/workflows/Build/badge.svg)](https://github.com/eldruin/eeprom24x-rs/actions?query=workflow%3ABuild)
 [![Coverage Status](https://coveralls.io/repos/eldruin/eeprom24x-rs/badge.svg?branch=master)](https://coveralls.io/r/eldruin/eeprom24x-rs?branch=master)
 
@@ -107,6 +107,18 @@ fn main() {
 ```
 
 ## Features
+
+### async
+
+To use the device through `embedded-hal-async`, add the feature "`async`":
+every method talking to the device is then `async`, and `Storage` has the
+`read()`, `write()` and `capacity()` methods of the `embedded-storage` traits,
+the first two `async`.
+
+```toml
+[dependencies]
+eeprom24x = { version = "0.7.2", features = ["async"] }
+```
 
 ### defmt-03
 

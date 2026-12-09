@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        rust: [stable, 1.60.0]
+        rust: [stable, 1.75.0]
         TARGET:
           - x86_64-unknown-linux-gnu
           - x86_64-unknown-linux-musl
@@ -21,9 +21,9 @@ jobs:
           - thumbv7em-none-eabi
           - thumbv7em-none-eabihf
           - thumbv7m-none-eabi
-        features: ['', '--features=defmt-03']
+        features: ['', '--features=defmt-03', '--features=async']
         exclude:
-          - rust: 1.60.0
+          - rust: 1.75.0
             features: '--features=defmt-03'
 
     steps:
@@ -42,6 +42,10 @@ jobs:
 
       - run: ./ci/patch-no-std.sh
         if: ${{ ! contains(matrix.TARGET, 'x86_64') }}
+
+      # embedded-storage 0.3.2 requires Rust 1.87
+      - run: cargo update -p embedded-storage --precise 0.3.1
+        if: ${{ matrix.rust != 'stable' }}
 
       - run: cargo build --target=${{ matrix.TARGET }} ${{ matrix.features }}
 
@@ -67,11 +71,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.74.0
+          toolchain: 1.87.0
           targets: x86_64-unknown-linux-gnu
           components: clippy
 
       - run: cargo clippy --all-targets
+      - run: cargo clippy --all-targets --features async
 
   test:
     name: Tests
@@ -90,6 +95,9 @@ jobs:
 
       - name: Test
         run: cargo test --target=${{ matrix.TARGET }}
+
+      - name: Test async
+        run: cargo test --target=${{ matrix.TARGET }} --features async
 
       - name: Build examples
         run: cargo build --target=${{ matrix.TARGET }} --examples
